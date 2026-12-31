@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Enable WordPress to check for and update a custom plugin that's hosted in
- * either a public or private repository on GitHub.
+ * a public repository on GitHub.
  *
  * @author Ryan Sechrest (modified by WP Overnight)
  * @package WPO\GitHubUpdater
@@ -57,13 +57,6 @@ class GitHubUpdater {
 	 * @var string
 	 */
 	private string $gitHubBranch = 'main';
-
-	/**
-	 * GitHub access token for private repositories.
-	 *
-	 * @var string
-	 */
-	private string $gitHubAccessToken = '';
 
 	/**
 	 * Plugin file relative to the plugins directory.
@@ -172,17 +165,6 @@ class GitHubUpdater {
 	 */
 	public function __construct( string $file ) {
 		$this->file = $file;
-	}
-
-	/**
-	 * Set GitHub access token.
-	 *
-	 * @param string $accessToken GitHub personal access token.
-	 * @return self
-	 */
-	public function setAccessToken( string $accessToken ): self {
-		$this->gitHubAccessToken = $accessToken;
-		return $this;
 	}
 
 	/**
@@ -1289,8 +1271,6 @@ class GitHubUpdater {
 	/**
 	 * Log a message when the debugger is enabled.
 	 *
-	 * Never logs the access token or Authorization headers.
-	 *
 	 * @param string $message Message to log.
 	 * @return void
 	 */
@@ -1298,12 +1278,6 @@ class GitHubUpdater {
 		if ( ! $this->enableDebugger || ! defined( 'WP_DEBUG' ) || ! WP_DEBUG || ! defined( 'WP_DEBUG_LOG' ) || ! WP_DEBUG_LOG ) {
 			return;
 		}
-
-		// Never log the token or Authorization headers.
-		if ( $this->gitHubAccessToken && str_contains( $message, $this->gitHubAccessToken ) ) {
-			$message = str_replace( $this->gitHubAccessToken, '[REDACTED]', $message );
-		}
-		$message = preg_replace( '/Authorization[:\s]+Bearer\s+\S+/i', 'Authorization: Bearer [REDACTED]', $message );
 
 		error_log( '[GitHubUpdater] ' . $message );
 	}

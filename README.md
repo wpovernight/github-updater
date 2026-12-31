@@ -6,6 +6,7 @@ Enable WordPress to check for and update plugins hosted on GitHub. A modified ve
 
 - PHP 8.1 or higher
 - WordPress 5.9 or higher
+- A public GitHub repository (private repositories are not supported)
 
 ## Important: PHP version requirement
 
