@@ -38,13 +38,6 @@ class GitHubUpdater {
 	private string $gitHubPath = '';
 
 	/**
-	 * GitHub organization or user.
-	 *
-	 * @var string
-	 */
-	private string $gitHubOrg = '';
-
-	/**
 	 * GitHub repository name.
 	 *
 	 * @var string
@@ -80,7 +73,8 @@ class GitHubUpdater {
 	private string $pluginFilename = '';
 
 	/**
-	 * Plugin slug used for the plugins_api request.
+	 * Plugin folder name, used as the slug for the details popup and for
+	 * WordPress' automatic update rollback (upgrade-temp-backup).
 	 *
 	 * @var string
 	 */
@@ -628,7 +622,6 @@ class GitHubUpdater {
 
 		$this->gitHubUrl  = $github['url'];
 		$this->gitHubPath = $github['path'];
-		$this->gitHubOrg  = $github['org'];
 		$this->gitHubRepo = $github['repo'];
 
 		// Build the plugin file path relative to the plugins directory.
@@ -646,7 +639,9 @@ class GitHubUpdater {
 
 		$this->pluginDir      = $parts[0];
 		$this->pluginFilename = $parts[ count( $parts ) - 1 ];
-		$this->pluginSlug     = sprintf( '%s-%s', $this->gitHubOrg, $this->gitHubRepo );
+		// WordPress uses the slug to find its backup in upgrade-temp-backup,
+		// which is saved under the plugin's folder name.
+		$this->pluginSlug     = $this->pluginDir;
 		$this->pluginUrl      = $plugin_uri;
 		$this->pluginVersion  = $version;
 		$this->headerValid    = true;
