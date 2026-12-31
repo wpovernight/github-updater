@@ -2,884 +2,566 @@
 
 namespace WPO\GitHubUpdater;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit; // Exit if accessed directly.
+}
+
 /**
  * Enable WordPress to check for and update a custom plugin that's hosted in
- * either a public or private repository on GitHub.
+ * a public repository on GitHub.
  *
  * @author Ryan Sechrest (modified by WP Overnight)
  * @package WPO\GitHubUpdater
- * @version 1.1.4
+ * @version 2.0.0
  */
-class GitHubUpdater
-{
+class GitHubUpdater {
+
 	/**
-	 * Absolute path to plugin file containing plugin header
+	 * Absolute or relative path to plugin file containing plugin header.
 	 *
-	 * @var string .../wp-content/plugins/github-updater-demo/github-updater-demo.php
+	 * @var string
 	 */
 	private string $file = '';
 
-	/*------------------------------------------------------------------------*/
-
 	/**
-	 * GitHub URL
+	 * GitHub URL built from the Update URI header.
 	 *
-	 * @var string https://github.com/ryansechrest/github-updater-demo
+	 * @var string
 	 */
 	private string $gitHubUrl = '';
 
 	/**
-	 * GitHub path
+	 * GitHub path (owner/repo).
 	 *
-	 * @var string ryansechrest/github-updater-demo
+	 * @var string
 	 */
 	private string $gitHubPath = '';
 
 	/**
-	 * GitHub organization
+	 * GitHub repository name.
 	 *
-	 * @var string ryansechrest
-	 */
-	private string $gitHubOrg = '';
-
-	/**
-	 * GitHub repository
-	 *
-	 * @var string github-updater-demo
+	 * @var string
 	 */
 	private string $gitHubRepo = '';
 
 	/**
-	 * GitHub branch
+	 * GitHub branch.
 	 *
-	 * @var string main
+	 * @var string
 	 */
 	private string $gitHubBranch = 'main';
 
 	/**
-	 * GitHub access token
+	 * Plugin file relative to the plugins directory.
 	 *
-	 * @var string github_pat_fU7xGh...
-	 */
-	private string $gitHubAccessToken = '';
-
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Plugin file
-	 *
-	 * @var string github-updater-demo/github-updater-demo.php
+	 * @var string
 	 */
 	private string $pluginFile = '';
 
 	/**
-	 * Plugin directory
+	 * Plugin directory name.
 	 *
-	 * @var string github-updater-demo
+	 * @var string
 	 */
 	private string $pluginDir = '';
 
 	/**
-	 * Plugin filename
+	 * Plugin main file name.
 	 *
-	 * @var string github-updater-demo.php
+	 * @var string
 	 */
 	private string $pluginFilename = '';
 
 	/**
-	 * Plugin slug
+	 * Plugin folder name, used as the slug for the details popup and for
+	 * WordPress' automatic update rollback (upgrade-temp-backup).
 	 *
-	 * @var string ryansechrest-github-updater-demo
+	 * @var string
 	 */
 	private string $pluginSlug = '';
 
 	/**
-	 * Plugin URL
+	 * Plugin URL from the Plugin URI header.
 	 *
-	 * @var string https://github.com/ryansechrest/github-updater-demo
+	 * @var string
 	 */
 	private string $pluginUrl = '';
 
 	/**
-	 * Plugin version
+	 * Installed plugin version.
 	 *
-	 * @var string 1.0.0
+	 * @var string
 	 */
 	private string $pluginVersion = '';
 
 	/**
 	 * Relative path to plugin icon from plugin root.
 	 *
-	 * @var string assets/icon.png
+	 * @var string
 	 */
 	private string $pluginIcon = '';
 
 	/**
 	 * Relative path to small plugin banner from plugin root.
 	 *
-	 * @var string assets/banner-772x250.jpg
+	 * @var string
 	 */
 	private string $pluginBannerSmall = '';
 
 	/**
 	 * Relative path to large plugin banner from plugin root.
 	 *
-	 * @var string assets/banner-1544x500.jpg
+	 * @var string
 	 */
 	private string $pluginBannerLarge = '';
 
 	/**
-	 * Changelog to use for populating plugin detail modal.
+	 * Changelog file name to use for populating the plugin details modal.
 	 *
-	 * @var string CHANGELOG.md
+	 * @var string
 	 */
 	private string $changelog = '';
 
-	/*------------------------------------------------------------------------*/
-
 	/**
-	 * Tested up to specified WordPress version.
-	 *
-	 * @var string 6.6
-	 */
-	private string $testedUpTo = '';
-
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Enable GitHubUpdate debugger.
+	 * Whether the debugger is enabled.
 	 *
 	 * @var bool
 	 */
 	private bool $enableDebugger = false;
 
+	/**
+	 * Whether the plugin header has been loaded and validated.
+	 *
+	 * @var bool
+	 */
+	private bool $headerLoaded = false;
+
+	/**
+	 * Whether the plugin header is valid.
+	 *
+	 * @var bool
+	 */
+	private bool $headerValid = false;
+
+	/**
+	 * Error message when the plugin header is invalid.
+	 *
+	 * @var string
+	 */
+	private string $headerError = '';
+
 	/**************************************************************************/
 
 	/**
-	 * Set absolute path to plugin file containing plugin header.
+	 * Constructor.
 	 *
-	 * @param string $file .../wp-content/plugins/github-updater-demo/github-updater-demo.php
+	 * @param string $file Absolute or relative path to the plugin file.
 	 */
-	public function __construct(string $file)
-	{
+	public function __construct( string $file ) {
 		$this->file = $file;
-
-		$this->load();
-	}
-
-	/**
-	 * Set GitHub access token.
-	 *
-	 * @param string $accessToken github_pat_fU7xGh...
-	 * @return $this
-	 */
-	public function setAccessToken(string $accessToken): self
-	{
-		$this->gitHubAccessToken = $accessToken;
-
-		return $this;
 	}
 
 	/**
 	 * Set GitHub branch of plugin.
 	 *
-	 * @param string $branch main
-	 * @return $this
+	 * @param string $branch Branch name.
+	 * @return self
 	 */
-	public function setBranch(string $branch): self
-	{
+	public function setBranch( string $branch ): self {
 		$this->gitHubBranch = $branch;
-
 		return $this;
 	}
 
 	/**
 	 * Set relative path to plugin icon from plugin root.
 	 *
-	 * @param string $file assets/icon.png
-	 * @return $this
+	 * @param string $file Relative path to icon file.
+	 * @return self
 	 */
-	public function setPluginIcon(string $file): self
-	{
-		$this->pluginIcon = ltrim($file, '/');
-
+	public function setPluginIcon( string $file ): self {
+		$this->pluginIcon = ltrim( $file, '/' );
 		return $this;
 	}
 
 	/**
 	 * Set relative path to small plugin banner from plugin root.
 	 *
-	 * @param string $file assets/banner-772x250.jpg
-	 * @return $this
+	 * @param string $file Relative path to small banner file.
+	 * @return self
 	 */
-	public function setPluginBannerSmall(string $file): self
-	{
-		$this->pluginBannerSmall = ltrim($file, '/');
-
+	public function setPluginBannerSmall( string $file ): self {
+		$this->pluginBannerSmall = ltrim( $file, '/' );
 		return $this;
 	}
 
 	/**
 	 * Set relative path to large plugin banner from plugin root.
 	 *
-	 * @param string $file assets/banner-1544x500.jpg
-	 * @return $this
+	 * @param string $file Relative path to large banner file.
+	 * @return self
 	 */
-	public function setPluginBannerLarge(string $file): self
-	{
-		$this->pluginBannerLarge = ltrim($file, '/');
-
+	public function setPluginBannerLarge( string $file ): self {
+		$this->pluginBannerLarge = ltrim( $file, '/' );
 		return $this;
 	}
 
 	/**
 	 * Set changelog to use for plugin detail modal.
 	 *
-	 * @param string $changelog CHANGELOG.md
-	 * @return $this
+	 * @param string $changelog Changelog file name.
+	 * @return self
 	 */
-	public function setChangelog(string $changelog): self
-	{
+	public function setChangelog( string $changelog ): self {
 		$this->changelog = $changelog;
-
 		return $this;
 	}
 
 	/**
 	 * Enable GitHubUpdater debugger.
 	 *
-	 * If this property is set to true, as well as the WP_DEBUG and WP_DEBUG_LOG
-	 * constants within wp-config.php, then GitHubUpdater will log pertinent
-	 * information to wp-content/debug.log.
-	 *
-	 * @return $this
+	 * @return self
 	 */
-	public function enableDebugger(): self
-	{
+	public function enableDebugger(): self {
 		$this->enableDebugger = true;
-
 		return $this;
 	}
 
 	/**
 	 * Add update mechanism to plugin.
 	 *
+	 * Registers all hooks unconditionally. The plugin header is read and
+	 * validated lazily at first use inside each hook callback.
+	 *
 	 * @return void
 	 */
-	public function add(): void
-	{
-		$this->buildPluginDetailsResult();
-		//$this->logPluginDetailsResult();
-		$this->checkPluginUpdates();
-		$this->prepareHttpRequestArgs();
-		$this->moveUpdatedPlugin();
+	public function add(): void {
+		$this->registerHooks();
+		$this->registerAdminNotice();
 	}
 
 	/**************************************************************************/
 
 	/**
-	 * Load properties with values based on $file.
+	 * Register all WordPress hooks.
 	 *
-	 *   $gitHubUrl       GitHub URL           https://github.com/ryansechrest/github-updater-demo
-	 *   $gitHubPath      GitHub path          ryansechrest/github-updater-demo
-	 *   $gitHubOrg       GitHub organization  ryansechrest
-	 *   $gitHubRepo      GitHub repository    github-updater-demo
-	 *   $pluginFile      Plugin file          github-updater-demo/github-updater-demo.php
-	 *   $pluginDir       Plugin directory     github-updater-demo
-	 *   $pluginFilename  Plugin filename      github-updater-demo.php
-	 *   $pluginSlug      Plugin slug          ryansechrest-github-updater-demo
-	 *   $pluginUrl       Plugin URL           https://github.com/ryansechrest/github-updater-demo
-	 *   $pluginVersion   Plugin version       1.0.0
-	 *   $testedUpTo      Tested up to         6.6
+	 * @return void
 	 */
-	private function load(): void
-	{
-		
-		// Fields from plugin header
-		$pluginPath = strpos($this->file, WP_PLUGIN_DIR) === false 
-			? WP_PLUGIN_DIR . '/' . ltrim($this->file, '/') 
-			: $this->file;
+	private function registerHooks(): void {
+		add_filter( 'plugins_api', array( $this, '_buildPluginDetailsResult' ), 10, 3 );
+		add_filter( 'update_plugins_github.com', array( $this, '_checkPluginUpdates' ), 10, 3 );
+		add_filter( 'upgrader_install_package_result', array( $this, '_moveUpdatedPlugin' ), 10, 2 );
+	}
 
-		$pluginData = get_file_data($pluginPath, [
-			'PluginURI'  => 'Plugin URI',
-			'Version'    => 'Version',
-			'TestedUpTo' => 'Tested up to',
-			'UpdateURI'  => 'Update URI',
-		]);
+	/**
+	 * Register the admin notice for invalid plugin headers.
+	 *
+	 * The notice is only displayed on the Plugins and Updates screens to
+	 * users who can update plugins, so the header is not read on other pages.
+	 *
+	 * @return void
+	 */
+	private function registerAdminNotice(): void {
+		add_action( 'admin_notices', array( $this, '_adminNotice' ) );
+		add_action( 'network_admin_notices', array( $this, '_adminNotice' ) );
+	}
 
-		// Extract fields from plugin header
-		$pluginUri  = $pluginData['PluginURI']  ?? '';
-		$updateUri  = $pluginData['UpdateURI']  ?? '';
-		$version    = $pluginData['Version']    ?? '';
-		$testedUpTo = $pluginData['TestedUpTo'] ?? '';
-
-		// If required fields were not set, exit
-		if (!$updateUri || !$version) {
-			$this->addAdminNotice('Plugin <b>%s</b> is missing one or more required header fields: <b>Version</b> and/or <b>Update URI</b>.');
+	/**
+	 * Display an admin notice when the plugin header is invalid.
+	 *
+	 * Only runs on the Plugins and Updates screens for users with the
+	 * update_plugins capability.
+	 *
+	 * @return void
+	 */
+	public function _adminNotice(): void {
+		if ( ! current_user_can( 'update_plugins' ) ) {
 			return;
 		}
 
-		// e.g. `https://github.com/ryansechrest/github-updater-demo`
-		$this->gitHubUrl = $updateUri;
-
-		// e.g. `ryansechrest/github-updater-demo`
-		$this->gitHubPath = trim(
-			wp_parse_url($updateUri, PHP_URL_PATH),
-			'/'
-		);
-
-		// e.g. `ryansechrest` and `github-updater-demo`
-		[$this->gitHubOrg, $this->gitHubRepo] = explode(
-			'/', $this->gitHubPath
-		);
-
-		// e.g. `github-updater-demo/github-updater-demo.php`
-		$this->pluginFile = str_replace(
-			WP_PLUGIN_DIR . '/', '', $this->file
-		);
-
-		// e.g. `github-updater-demo` and `github-updater-demo.php`
-		[$this->pluginDir, $this->pluginFilename] = explode(
-			'/', $this->pluginFile
-		);
-
-		// e.g. `ryansechrest-github-updater-demo`
-		$this->pluginSlug = sprintf(
-			'%s-%s', $this->gitHubOrg, $this->gitHubRepo
-		);
-
-		// e.g. `https://github.com/ryansechrest/github-updater-demo`
-		$this->pluginUrl = $pluginUri;
-
-		// e.g. `1.0.0`
-		$this->pluginVersion = $version;
-
-		// e.g. `6.6`
-		$this->testedUpTo = $testedUpTo;
-	}
-
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Build plugin details result.
-	 *
-	 * When WordPress checks for plugin updates, it queries wordpress.org,
-	 * however this plugin does not exist there. We use this hook to intercept
-	 * the request and manually populate the desired fields so that WordPress
-	 * can render the plugin details modal.
-	 *
-	 * @return void
-	 */
-	private function buildPluginDetailsResult(): void
-	{
-		add_filter(
-			'plugins_api',
-			[$this, '_buildPluginDetailsResult'],
-			10,
-			3
-		);
-	}
-
-	/**
-	 * Hook to build plugin details result.
-	 *
-	 * @param array|false|object $result ['name' => 'GitHub Updater Demo', ...]
-	 * @param string $action plugin_information
-	 * @param object $args ['slug' => 'ryansechrest-github-updater-demo', ...]
-	 * @return array|false|object ['name' => 'GitHub Updater Demo', ...]
-	 */
-	public function _buildPluginDetailsResult( $result, string $action, object $args )
-	{
-		// If action is query_plugins, hot_tags, or hot_categories, exit
-		if ($action !== 'plugin_information') return $result;
-
-		// If not our plugin, exit
-		if ($args->slug !== $this->pluginSlug) return $result;
-
-		// Get remote plugin file contents to read plugin header
-		$fileContents = $this->getRemotePluginFileContents(
-			$this->pluginFilename
-		);
-
-		// If remote plugin file could not be retrieved, exit
-		if (!$fileContents) return $result;
-
-		// Extract plugin version from remote plugin file contents
-		$fields = $this->extractPluginHeaderFields(
-			[
-				'Plugin Name' => '',
-				'Plugin URI' => '',
-				'Version' => 'version',
-				'Author' => '',
-				'Author URI' => '',
-				'Tested up to' => 'version',
-				'Requires at least' => 'version',
-				'Requires PHP' => 'version',
-			],
-			$fileContents
-		);
-
-		// Build plugin detail result
-		$result = [
-			'name' => $fields['Plugin Name'],
-			'slug' => $this->pluginSlug,
-			'version' => $fields['Version'],
-			'requires' => $fields['Requires at least'],
-			'tested' => $fields['Tested up to'],
-			'requires_php' => $fields['Requires PHP'],
-			'homepage' => $fields['Plugin URI'],
-			'sections' => [],
-		];
-
-		// Assume no author
-		$author = '';
-
-		// If author name exists, use it
-		if ($fields['Author']) {
-			$author = $fields['Author'];
+		$screen = get_current_screen();
+		if ( ! $screen || ! in_array( $screen->id, array( 'plugins', 'update-core', 'plugins-network', 'update-core-network' ), true ) ) {
+			return;
 		}
 
-		// If author name and URL exist, use them both
-		if ($fields['Author'] && $fields['Author URI']) {
+		if ( $this->ensureHeaderValid() ) {
+			return;
+		}
+
+		$plugin_file = $this->pluginFile ? $this->pluginFile : $this->file;
+
+		echo '<div class="notice notice-error">';
+		echo '<p>';
+		echo wp_kses(
+			sprintf(
+				/* translators: 1: plugin file path, 2: error message. */
+				__( 'GitHub Updater: plugin %1$s has an invalid header. %2$s', 'github-updater' ),
+				'<b>' . esc_html( $plugin_file ) . '</b>',
+				esc_html( $this->headerError )
+			),
+			array( 'b' => array() )
+		);
+		echo '</p>';
+		echo '</div>';
+	}
+
+	/**************************************************************************/
+
+	/**
+	 * Hook to build plugin details result for the details modal.
+	 *
+	 * @param mixed  $result Default result value.
+	 * @param mixed  $action Requested action.
+	 * @param mixed  $args   Request arguments.
+	 * @return mixed
+	 */
+	public function _buildPluginDetailsResult( $result, $action, $args ) {
+		if ( ! $this->ensureHeaderValid() ) {
+			return $result;
+		}
+
+		if ( 'plugin_information' !== $action ) {
+			return $result;
+		}
+
+		if ( ! is_object( $args ) || ! isset( $args->slug ) || $args->slug !== $this->pluginSlug ) {
+			return $result;
+		}
+
+		$file_contents = $this->getRemotePluginFileContents( $this->pluginFilename );
+		if ( ! $file_contents ) {
+			return $result;
+		}
+
+		$fields = $this->extractPluginHeaderFields(
+			array(
+				'Plugin Name'       => 'text',
+				'Plugin URI'        => 'text',
+				'Version'           => 'version',
+				'Author'            => 'text',
+				'Author URI'        => 'text',
+				'Tested up to'      => 'version',
+				'Requires at least' => 'version',
+				'Requires PHP'      => 'version',
+			),
+			$file_contents
+		);
+
+		if ( empty( $fields['Version'] ) ) {
+			return $result;
+		}
+
+		$data = array(
+			'name'         => $fields['Plugin Name'],
+			'slug'         => $this->pluginSlug,
+			'version'      => $fields['Version'],
+			'requires'     => $fields['Requires at least'],
+			'tested'       => $this->normalizeTestedVersion( $fields['Tested up to'] ),
+			'requires_php' => $fields['Requires PHP'],
+			'homepage'     => $fields['Plugin URI'],
+			'sections'     => array(),
+		);
+
+		$author = '';
+		if ( $fields['Author'] && $fields['Author URI'] ) {
 			$author = sprintf(
 				'<a href="%s">%s</a>',
-				$fields['Author URI'],
-				$fields['Author']
+				esc_url( $fields['Author URI'] ),
+				esc_html( $fields['Author'] )
 			);
+		} elseif ( $fields['Author'] ) {
+			$author = esc_html( $fields['Author'] );
 		}
 
-		// If author exists, set it
-		if ($author) {
-			$result['author'] = $author;
+		if ( $author ) {
+			$data['author'] = $author;
 		}
 
-		// If small plugin banner exists, set it
-		if ($pluginBannerSmall = $this->getPluginBannerSmall()) {
-			$result['banners']['low'] = $pluginBannerSmall;
+		$banner_small = $this->getPluginBannerSmall();
+		if ( $banner_small ) {
+			$data['banners']['low'] = $banner_small;
 		}
 
-		// If large plugin banner exists, set it
-		if ($pluginBannerLarge = $this->getPluginBannerLarge()) {
-			$result['banners']['high'] = $pluginBannerLarge;
+		$banner_large = $this->getPluginBannerLarge();
+		if ( $banner_large ) {
+			$data['banners']['high'] = $banner_large;
 		}
 
-		// If changelog exists, set it
-		if ($changelog = $this->getChangelog()) {
-			$result['sections']['changelog'] = $changelog;
+		$changelog = $this->getChangelog();
+		if ( $changelog ) {
+			$data['sections']['changelog'] = $changelog;
 		}
 
-		$this->logStart('_buildPluginDetailsResult', 'plugins_api');
-		$this->logValue('Return $result', $result);
-		$this->logValue('$action', $action);
-		$this->logValue('$args', $args);
-		$this->logFinish('_buildPluginDetailsResult');
+		$this->logStart( '_buildPluginDetailsResult', 'plugins_api' );
+		$this->logValue( 'Return $result', $data );
+		$this->logFinish( '_buildPluginDetailsResult' );
 
-		return (object) $result;
+		return (object) $data;
 	}
 
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Log plugin details for plugins.
-	 *
-	 * Useful for inspecting options on officially-hosted WordPress plugins.
-	 *
-	 * @return void
-	 */
-	private function logPluginDetailsResult(): void
-	{
-		add_filter(
-			'plugins_api_result',
-			[$this, '_logPluginDetailsResult'],
-			10,
-			3
-		);
-	}
-
-	/**
-	 * Hook to log plugin details for plugins.
-	 *
-	 * @param object $res ['name' => 'GitHub Updater Demo', ...]
-	 * @param string $action plugin_information
-	 * @param object $args ['slug' => 'ryansechrest-github-updater-demo', ...]
-	 * @return object ['name' => 'GitHub Updater Demo', ...]
-	 */
-	public function _logPluginDetailsResult(
-		object $res, string $action, object $args
-	): object
-	{
-		if ($action !== 'plugin_information') return $res;
-
-		$this->logStart('_logPluginDetailsResult', 'plugins_api_result');
-		$this->logValue('Return $res', $res);
-		$this->logValue('$action', $action);
-		$this->logValue('$args', $args);
-		$this->logFinish('_logPluginDetailsResult');
-
-		return $res;
-	}
-
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Check for plugin updates.
-	 *
-	 * If plugin has an `Update URI` pointing to `github.com`, then check if
-	 * plugin was updated on GitHub, and if so, record a pending update so that
-	 * either WordPress can automatically update it (if enabled), or a user can
-	 * manually update it much like an officially-hosted plugin.
-	 *
-	 * @return void
-	 */
-	private function checkPluginUpdates(): void
-	{
-		add_filter(
-			'update_plugins_github.com',
-			[$this, '_checkPluginUpdates'],
-			10,
-			3
-		);
-	}
+	/**************************************************************************/
 
 	/**
 	 * Hook to check for plugin updates.
 	 *
-	 *   $update  Plugin update data with the latest details.
-	 *   $data    Plugin data as defined in plugin header.
-	 *   $file    Plugin file, e.g. `github-updater-demo/github-updater-demo.php`
-	 *
-	 * @param array|false $update false
-	 * @param array $data ['PluginName' => 'GitHub Updater Demo', ...]
-	 * @param string $file github-updater-demo/github-updater-demo.php
-	 * @return array|false
+	 * @param mixed  $update Current update data.
+	 * @param mixed  $data   Plugin data.
+	 * @param mixed  $file   Plugin file.
+	 * @return mixed
 	 */
-	public function _checkPluginUpdates( $update, array $data, string $file )
-	{
-		// If plugin does not match this plugin, exit
-		if ($file !== $this->pluginFile) return $update;
-
-		$this->logStart(
-			'_checkPluginUpdates', 'update_plugins_github.com'
-		);
-
-		// Get remote plugin file contents to read plugin header
-		$fileContents = $this->getRemotePluginFileContents(
-			$this->pluginFilename
-		);
-
-		// Extract plugin version from remote plugin file contents
-		$fields = $this->extractPluginHeaderFields(
-			['Version' => 'version'], $fileContents
-		);
-
-		$this->log('Does $newVersion (' . $fields['Version'] . ') exist...');
-
-		// If version wasn't found, exit
-		if (!$fields['Version']) {
-			$this->log('No');
-			$this->logValue('Return early', $update);
-			$this->logFinish('_checkPluginUpdates');
-
+	public function _checkPluginUpdates( $update, $data, $file ) {
+		if ( ! $this->ensureHeaderValid() ) {
 			return $update;
 		}
 
-		$this->log('Yes');
-
-		// Build plugin data response for WordPress
-		$pluginData = [
-			'id'      => $this->gitHubUrl,
-			'slug'    => $this->pluginSlug,
-			'plugin'  => $this->pluginFile,
-			'version' => $fields['Version'],
-			'url'     => $this->pluginUrl,
-			'tested'  => $this->testedUpTo,
-		];
-		
-		$pluginData['package'] = $this->getRemotePluginZipFile( $pluginData );
-
-		$pluginIcon = $this->getPluginIcon();
-
-		$this->log('Does $pluginIcon (' . $pluginIcon . ') exist...');
-
-		// If no icon was defined, exit with plugin data
-		if (!$pluginIcon) {
-			$this->log('No');
-			$this->logValue('Return early', $pluginData);
-			$this->logFinish('_checkPluginUpdates');
-
-			return $pluginData;
+		if ( ! is_string( $file ) || $file !== $this->pluginFile ) {
+			return $update;
 		}
 
-		$this->log('Yes');
+		$this->logStart( '_checkPluginUpdates', 'update_plugins_github.com' );
 
-		// Otherwise add icon to plugin data
-		$pluginData['icons'] = ['default' => $pluginIcon];
+		// Build the base plugin data with the INSTALLED version and an empty
+		// package. When no update is available, WordPress puts this in
+		// no_update, so the auto-update link stays on the Plugins page.
+		$plugin_data = array(
+			'id'          => $this->gitHubUrl,
+			'slug'        => $this->pluginSlug,
+			'plugin'      => $this->pluginFile,
+			'new_version' => $this->pluginVersion,
+			'version'     => $this->pluginVersion,
+			'url'         => $this->pluginUrl,
+			'package'     => '',
+		);
 
-		$this->logValue('Return', $pluginData);
-		$this->logFinish('_checkPluginUpdates');
-
-		return $pluginData;
-	}
-
-	/**
-	 * Get remote plugin file contents from GitHub repository.
-	 *
-	 * @param string $filename github-updater-demo.php
-	 * @return string
-	 */
-	private function getRemotePluginFileContents(string $filename): string
-	{
-		return $this->gitHubAccessToken
-			? $this->getPrivateRemotePluginFileContents($filename)
-			: $this->getPublicRemotePluginFileContents($filename);
-	}
-
-	/**
-	 * Get remote plugin file contents from public GitHub repository.
-	 *
-	 * @param string $filename github-updater-demo.php
-	 * @return string
-	 */
-	private function getPublicRemotePluginFileContents(string $filename): string
-	{
-		// Get public remote plugin file containing plugin header,
-		// e.g. `https://raw.githubusercontent.com/ryansechrest/github-updater-demo/main/github-updater-demo.php`
-		$remoteFile = $this->getPublicRemotePluginFile($filename);
-		$response   = wp_remote_get($remoteFile);
-
-		if (is_wp_error($response)) {
-			error_log('GitHubUpdater: Failed to fetch remote file: ' . $response->get_error_message());
-			return '';
+		$file_contents = $this->getRemotePluginFileContents( $this->pluginFilename );
+		if ( ! $file_contents ) {
+			$this->log( 'Could not retrieve remote plugin file.' );
+			$this->logFinish( '_checkPluginUpdates' );
+			return $plugin_data;
 		}
 
-		return wp_remote_retrieve_body($response);
-	}
-
-	/**
-	 * Get public remote plugin file.
-	 *
-	 * @param string $filename github-updater-demo.php
-	 * @return string https://raw.githubusercontent.com/ryansechrest/github-updater-demo/main/github-updater-demo.php
-	 */
-	private function getPublicRemotePluginFile(string $filename): string
-	{
-		// Generate URL to public remote plugin file.
-		return sprintf(
-			'https://raw.githubusercontent.com/%s/%s/%s',
-			$this->gitHubPath,
-			$this->gitHubBranch,
-			$filename
+		$fields = $this->extractPluginHeaderFields(
+			array(
+				'Version'           => 'version',
+				'Tested up to'      => 'version',
+				'Requires at least' => 'version',
+				'Requires PHP'      => 'version',
+			),
+			$file_contents
 		);
+
+		// Add remote header fields to the plugin data.
+		$plugin_data['tested']       = $this->normalizeTestedVersion( $fields['Tested up to'] );
+		$plugin_data['requires']     = $fields['Requires at least'];
+		$plugin_data['requires_php'] = $fields['Requires PHP'];
+
+		$new_version = $fields['Version'];
+		if ( ! $new_version ) {
+			$this->log( 'No remote version found.' );
+			$this->logFinish( '_checkPluginUpdates' );
+			return $plugin_data;
+		}
+
+		// Never offer a version with a suffix (e.g. -beta.1, -rc.1, -i12.1).
+		if ( $this->hasVersionSuffix( $new_version ) ) {
+			$this->log( sprintf( 'Remote version %s has a suffix, not offering update.', $new_version ) );
+			$this->logFinish( '_checkPluginUpdates' );
+			return $plugin_data;
+		}
+
+		// Only offer an update if the remote version is higher.
+		if ( version_compare( $new_version, $this->pluginVersion, '<=' ) ) {
+			$this->log( sprintf( 'Remote version %s is not newer than installed %s.', $new_version, $this->pluginVersion ) );
+			$this->logFinish( '_checkPluginUpdates' );
+			return $plugin_data;
+		}
+
+		// Check that the release zip exists before offering the update.
+		$package = $this->getRemotePluginZipFile( $new_version );
+		if ( ! $this->remoteZipExists( $package ) ) {
+			$this->log( sprintf( 'Release zip not found at %s, not offering update.', $package ) );
+			$this->logFinish( '_checkPluginUpdates' );
+			return $plugin_data;
+		}
+
+		// Update available: use the new version and package.
+		$plugin_data['new_version'] = $new_version;
+		$plugin_data['version']     = $new_version;
+		$plugin_data['package']     = $package;
+
+		$plugin_icon = $this->getPluginIcon();
+		if ( $plugin_icon ) {
+			$plugin_data['icons'] = array( 'default' => $plugin_icon );
+		}
+
+		$this->logValue( 'Return', $plugin_data );
+		$this->logFinish( '_checkPluginUpdates' );
+
+		return $plugin_data;
 	}
 
-	/**
-	 * Get remote plugin file contents from private GitHub repository.
-	 *
-	 * @param string $filename github-updater-demo.php
-	 * @return string
-	 */
-	private function getPrivateRemotePluginFileContents(
-		string $filename
-	): string
-	{
-		// Get public remote plugin file containing plugin header,
-		// e.g. `https://api.github.com/repos/ryansechrest/github-updater-demo/contents/github-updater-demo.php?ref=main`
-		$remoteFile = $this->getPrivateRemotePluginFile($filename);
-
-		return wp_remote_retrieve_body(
-			wp_remote_get(
-				$remoteFile,
-				[
-					'headers' => [
-						'Authorization' => 'Bearer ' . $this->gitHubAccessToken,
-						'Accept' => 'application/vnd.github.raw+json',
-					]
-				]
-			)
-		);
-	}
+	/**************************************************************************/
 
 	/**
-	 * Get private remote plugin file.
+	 * Hook to move the updated plugin to the correct directory.
 	 *
-	 * @param string $filename github-updater-demo.php
-	 * @return string https://api.github.com/repos/ryansechrest/github-updater-demo/contents/github-updater-demo.php?ref=main
+	 * @param mixed $result  Installation result.
+	 * @param mixed $options Upgrade options.
+	 * @return mixed
 	 */
-	private function getPrivateRemotePluginFile(string $filename): string
-	{
-		// Generate URL to private remote plugin file.
-		return sprintf(
-			'https://api.github.com/repos/%s/contents/%s?ref=%s',
-			$this->gitHubPath,
-			$filename,
-			$this->gitHubBranch
-		);
-	}
-
-	/**
-	 * Get path to remote plugin ZIP file.
-	 * 
-	 * @param array $pluginData
-	 *
-	 * @return string https://github.com/ryansechrest/github-updater-demo/archive/refs/heads/main.zip
-	 */
-	private function getRemotePluginZipFile( array $pluginData ): string
-	{
-		return sprintf(
-			'%s/releases/download/v%s/%s.%s.zip',
-			rtrim( $pluginData['url'], '/' ), // => "https://github.com/wpovernight/wpo-ips-xrechnung"
-			(string) $pluginData['version'],  // => "1.0.5" (the tag name)
-			$this->gitHubRepo,                // => "wpo-ips-xrechnung"
-			(string) $pluginData['version']   // => "1.0.5"
-		);
-	}
-
-	/**
-	 * Get path to private remote plugin ZIP file.
-	 *
-	 * @return string https://api.github.com/repos/ryansechrest/github-updater-demo/zipball/main
-	 */
-	private function getPrivateRemotePluginZipFile(): string
-	{
-		return sprintf(
-			'https://api.github.com/repos/%s/zipball/%s',
-			$this->gitHubPath,
-			$this->gitHubBranch
-		);
-	}
-
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Prepare HTTP request args.
-	 *
-	 * Include GitHub access token in request header when repository is private
-	 * so that WordPress has access to download the remote plugin ZIP file.
-	 *
-	 * @return void
-	 */
-	private function prepareHttpRequestArgs(): void
-	{
-		add_filter(
-			'http_request_args',
-			[$this, '_prepareHttpRequestArgs'],
-			10,
-			2
-		);
-	}
-
-	/**
-	 * Hook to prepare HTTP request args.
-	 *
-	 *   $args  An array of HTTP request arguments.
-	 *   $url   The request URL.
-	 *
-	 * @param array $args ['method' => 'GET', 'headers' => [], ...]
-	 * @param string $url https://api.github.com/repos/ryansechrest/github-updater-demo/zipball/main
-	 * @return array ['headers' => ['Authorization => 'Bearer...'], ...]
-	 */
-	public function _prepareHttpRequestArgs(array $args, string $url): array
-	{
-		// If URL doesn't match ZIP file to private GitHub repo, exit
-		if ($url !== $this->getPrivateRemotePluginZipFile()) return $args;
-
-		// Include GitHub access token and file type
-		$args['headers']['Authorization'] = 'Bearer ' . $this->gitHubAccessToken;
-		$args['headers']['Accept'] = 'application/vnd.github+json';
-
-		$this->logStart('_prepareHttpRequestArgs', 'http_request_args');
-		$this->logValue('Return', $args);
-		$this->logFinish('_prepareHttpRequestArgs');
-
-		return $args;
-	}
-
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Move updated plugin.
-	 *
-	 * The updated plugin will be extracted into a directory containing GitHub's
-	 * branch name (e.g. `github-updater-demo-main`). Since this likely differs from
-	 * the old plugin (e.g. `github-updater-demo`), it will cause WordPress to
-	 * deactivate it. In order to prevent this, we move the new plugin to the
-	 * old plugin's directory.
-	 *
-	 * @return void
-	 */
-	private function moveUpdatedPlugin(): void
-	{
-		add_filter(
-			'upgrader_install_package_result',
-			[$this, '_moveUpdatedPlugin'],
-			10,
-			2
-		);
-	}
-
-	/**
-	 * Hook to move updated plugin.
-	 *
-	 * @param array|WP_Error $result ['destination' => '.../wp-content/plugins/github-updater-demo-main', ...]
-	 * @param array $options ['plugin' => 'github-updater-demo/github-updater-demo.php', ...]
-	 * @return array|WP_Error
-	 */
-	public function _moveUpdatedPlugin( $result, array $options)
-	{
-		// Check if $result is a WP_Error and return it if true
-		if ( is_wp_error( $result ) ) {
-			$this->log( 'WP_Error encountered in _moveUpdatedPlugin: ' . $result->get_error_message() );
+	public function _moveUpdatedPlugin( $result, $options ) {
+		if ( ! $this->ensureHeaderValid() ) {
 			return $result;
 		}
 
-		// Get plugin being updated
-		// e.g. `github-updater-demo/github-updater-demo.php`
-		$pluginFile = $options['plugin'] ?? '';
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
 
-		// If plugin does not match this plugin, exit
-		if ( $pluginFile !== $this->pluginFile ) {
+		if ( ! is_array( $result ) || ! is_array( $options ) ) {
+			return $result;
+		}
+
+		$plugin_file = $options['plugin'] ?? '';
+		if ( $plugin_file !== $this->pluginFile ) {
 			return $result;
 		}
 
 		$this->logStart( '_moveUpdatedPlugin', 'upgrader_install_package_result' );
 
-		// Save path to new plugin
-		// e.g. `.../wp-content/plugins/github-updater-demo-main`
-		$newPluginPath = $result['destination'] ?? '';
-
-		$this->log( 'Does $newPluginPath (' . $newPluginPath . ') exist...' );
-
-		// If path to new plugin doesn't exist, exit
-		if (!$newPluginPath) {
-			$this->log('No');
-			$this->logValue('Return early', $result);
-			$this->logFinish('_moveUpdatedPlugin');
-
+		$new_plugin_path = $result['destination'] ?? '';
+		if ( ! $new_plugin_path || ! is_string( $new_plugin_path ) ) {
+			$this->logFinish( '_moveUpdatedPlugin' );
 			return $result;
 		}
 
-		$this->log('Yes');
+		$plugin_root_path = $result['local_destination'] ?? WP_PLUGIN_DIR;
+		$old_plugin_path  = trailingslashit( $plugin_root_path ) . $this->pluginDir;
 
-		// Save root path to all plugins, e.g. `.../wp-content/plugins`
-		$pluginRootPath = $result['local_destination'] ?? WP_PLUGIN_DIR;
+		// Do nothing if the folder is already correct. WordPress returns the
+		// destination with a trailing slash, so normalize both paths before
+		// comparing.
+		$normalized_new = untrailingslashit( wp_normalize_path( $new_plugin_path ) );
+		$normalized_old = untrailingslashit( wp_normalize_path( $old_plugin_path ) );
 
-		// Piece together path to old plugin,
-		// e.g. `.../wp-content/plugins/github-updater-demo`
-		$oldPluginPath = $pluginRootPath . '/' . $this->pluginDir;
+		if ( $normalized_new === $normalized_old ) {
+			$this->log( 'Plugin folder is already correct, no move needed.' );
+			$this->logFinish( '_moveUpdatedPlugin' );
+			return $result;
+		}
 
-		// Move new plugin to old plugin directory
-		move_dir($newPluginPath, $oldPluginPath);
+		$moved = $this->moveDirectory( $new_plugin_path, $old_plugin_path );
+		if ( is_wp_error( $moved ) ) {
+			$this->log( 'Failed to move plugin directory: ' . $moved->get_error_message() );
+			$this->logFinish( '_moveUpdatedPlugin' );
+			return $moved;
+		}
 
-		// Update result based on changes above
-		// destination:         `.../wp-content/plugins/github-updater-demo`
-		// destination_name:    `github-updater-demo`
-		// remote_destination:  `.../wp-content/plugins/github-updater-demo`
-		$result['destination'] = $oldPluginPath;
+		$result['destination']      = $old_plugin_path;
 		$result['destination_name'] = $this->pluginDir;
-		$result['remote_destination'] = $oldPluginPath;
+		$result['remote_destination'] = $old_plugin_path;
 
-		$this->logValue('Return', $result);
-		$this->logFinish('_moveUpdatedPlugin');
+		$this->logValue( 'Return', $result );
+		$this->logFinish( '_moveUpdatedPlugin' );
 
 		return $result;
 	}
@@ -887,518 +569,754 @@ class GitHubUpdater
 	/**************************************************************************/
 
 	/**
-	 * Add admin notice that required plugin header fields are missing.
+	 * Load and validate the plugin header lazily.
 	 *
-	 * @param string $message Plugin <b>%s</b> is missing one or more required header fields: <b>Plugin URI</b>, <b>Version</b>, and/or <b>Update URI</b>.
+	 * @return bool Whether the header is valid.
+	 */
+	private function ensureHeaderValid(): bool {
+		if ( $this->headerLoaded ) {
+			return $this->headerValid;
+		}
+
+		$this->headerLoaded = true;
+		$this->loadHeader();
+
+		return $this->headerValid;
+	}
+
+	/**
+	 * Read and validate the plugin header.
+	 *
 	 * @return void
 	 */
-	private function addAdminNotice(string $message): void
-	{
-		add_action('admin_notices', function () use ($message) {
-			$pluginFile = str_replace(
-				WP_PLUGIN_DIR . '/', '', $this->file
-			);
-			echo '<div class="notice notice-error">';
-			echo '<p>';
-			echo wp_kses(
-				sprintf($message, $pluginFile),
-				['b' => []]
-			);
-			echo '</p>';
-			echo '</div>';
-		});
-	}
+	private function loadHeader(): void {
+		$plugin_path = $this->resolvePluginPath();
+		if ( ! $plugin_path || ! file_exists( $plugin_path ) ) {
+			$this->headerError = __( 'Plugin file not found.', 'github-updater' );
+			return;
+		}
 
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Get plugin icon if defined and valid.
-	 *
-	 * @return string https://example.org/wp-content/plugins/github-updater-demo/assets/icon.png
-	 */
-	private function getPluginIcon(): string
-	{
-		if (!$this->pluginIcon) return '';
-
-		$pluginIconPath = $this->pluginDir . '/' . $this->pluginIcon;
-
-		return plugins_url($pluginIconPath);
-	}
-
-	/**
-	 * Get small plugin banner (772x250).
-	 *
-	 * @return string https://example.org/wp-content/plugins/github-updater-demo/assets/banner-772x250.jpg
-	 */
-	private function getPluginBannerSmall(): string
-	{
-		if (!$this->pluginBannerSmall) return '';
-
-		return $this->getPluginFile($this->pluginBannerSmall);
-	}
-
-	/**
-	 * Get large plugin banner (1544x500).
-	 *
-	 * @return string https://example.org/wp-content/plugins/github-updater-demo/assets/banner-1544x500.jpg
-	 */
-	private function getPluginBannerLarge(): string
-	{
-		if (!$this->pluginBannerLarge) return '';
-
-		return $this->getPluginFile($this->pluginBannerLarge);
-	}
-
-	/**
-	 * Get plugin file if exists.
-	 *
-	 * @param string $file assets/icon.png
-	 * @return string https://example.org/wp-content/plugins/github-updater-demo/assets/icon.png
-	 */
-	private function getPluginFile(string $file): string
-	{
-		$file = sprintf('%s/%s', $this->pluginDir, $file);
-
-		if (!file_exists(WP_PLUGIN_DIR . '/' . $file)) return '';
-
-		return plugins_url($file);
-	}
-
-	/**
-	 * Get changelog from GitHub.
-	 *
-	 * @return string
-	 */
-	private function getChangelog(): string
-	{
-		// If no changelog specified, exit
-		if (!$this->changelog) return '';
-
-		// Get changelog contents from GitHub
-		$changelogContents = $this->getRemotePluginFileContents(
-			$this->changelog
+		$plugin_data = get_file_data(
+			$plugin_path,
+			array(
+				'PluginURI' => 'Plugin URI',
+				'Version'   => 'Version',
+				'UpdateURI' => 'Update URI',
+			)
 		);
 
-		// If changelog contents are blank, exit with error
-		if (!$changelogContents) {
-			return '<div class="notice notice-error notice-alt">'
-				   . '<p><strong>ERROR:</strong> Changelog could not be retrieved from GitHub repository.</p>'
-				   . '</div>';
+		$plugin_uri = $plugin_data['PluginURI'] ?? '';
+		$update_uri = $plugin_data['UpdateURI'] ?? '';
+		$version    = $plugin_data['Version'] ?? '';
+
+		if ( ! $update_uri || ! $version ) {
+			$this->headerError = __( 'Missing required header fields: Version and/or Update URI.', 'github-updater' );
+			return;
 		}
 
-		// If changelog contents contains 404, exit with error
-		if (str_contains($changelogContents, '404')) {
-			return '<div class="notice notice-error notice-alt">'
-				   . '<p><strong>ERROR:</strong> Changelog not found within GitHub repository.</p>'
-				   . '</div>';
+		$github = $this->parseGitHubUrl( $update_uri );
+		if ( ! $github ) {
+			$this->headerError = __( 'Update URI must be a valid https://github.com/<owner>/<repo> URL.', 'github-updater' );
+			return;
 		}
 
-		return $this->convertMarkdownToHtml($changelogContents);
-	}
+		$this->gitHubUrl  = $github['url'];
+		$this->gitHubPath = $github['path'];
+		$this->gitHubRepo = $github['repo'];
 
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Extract plugin header fields from file contents.
-	 *
-	 * @param array $fields ['Version' => 'version', ...]
-	 * @param string $contents
-	 * @return array ['Version' => '1.0.0.', ...]
-	 */
-	private function extractPluginHeaderFields( array $fields, string $contents ): array
-	{
-		$values = array();
-
-		foreach ( $fields as $field => $type ) {
-			$regex = '.+';
-			
-			if ( 'version' === $type ) {
-				$regex = '\d+(\.\d+){0,2}';
-			}
-
-			// Extract field value using selected regex
-			preg_match(
-				'/\s+\*\s+' . $field . ':\s+(' . $regex . ')/',
-				$contents,
-				$matches
-			);
-
-			// Always return field with a value
-			$values[ $field ] = $matches[1] ?? '';
-
-			// Remove possible leading or trailing whitespace
-			$values[ $field ] = trim( $values[ $field ] );
+		// Build the plugin file path relative to the plugins directory.
+		$this->pluginFile = $this->resolvePluginFile( $plugin_path );
+		if ( ! $this->pluginFile ) {
+			$this->headerError = __( 'Could not determine plugin file path.', 'github-updater' );
+			return;
 		}
 
-		return $values;
-	}
-
-	/*------------------------------------------------------------------------*/
-
-	/**
-	 * Convert markdown to HTML.
-	 *
-	 * @param string $markdown # Changelog
-	 * @return string <h1>Changelog</h1>
-	 */
-	private function convertMarkdownToHtml( string $markdown ): string
-	{
-		$html  = array();
-		$lines = explode( PHP_EOL, $markdown );
-		$index = 0;
-
-		while ( isset( $lines[ $index ] ) ) {
-			$line    = trim( $lines[ $index ]);
-			$element = array();
-
-			switch ( $this->getMarkdownBlockType( $line ) ) {
-				case 'header':
-					$element = $this->convertMarkdownHeader( $line );
-					break;
-				case 'list':
-					$element = $this->convertMarkdownList( $index, $lines );
-					break;
-				case 'blockquote':
-					$element = $this->convertMarkdownBlockquote( $line );
-					break;
-				case 'code':
-					$element = $this->convertMarkdownCode( $index, $lines );
-					break;
-				case 'paragraph':
-					$element = $this->convertMarkdownParagraph( $line );
-					break;
-				default:
-					$element = [ $line ];
-					break;
-			}
-
-			$html = array_merge( $html, $element );
-			$index++;
+		$parts = explode( '/', $this->pluginFile );
+		if ( count( $parts ) < 2 ) {
+			$this->headerError = __( 'Plugin must be inside a directory.', 'github-updater' );
+			return;
 		}
 
-		return implode( PHP_EOL, $html );
+		$this->pluginDir      = $parts[0];
+		$this->pluginFilename = $parts[ count( $parts ) - 1 ];
+		// WordPress uses the slug to find its backup in upgrade-temp-backup,
+		// which is saved under the plugin's folder name.
+		$this->pluginSlug     = $this->pluginDir;
+		$this->pluginUrl      = $plugin_uri;
+		$this->pluginVersion  = $version;
+		$this->headerValid    = true;
 	}
 
 	/**
-	 * Get Markdown block type from line.
+	 * Resolve the absolute path to the plugin file.
 	 *
-	 * @param string $line # Foobar
-	 * @return string header
+	 * @return string Absolute path or empty string on failure.
 	 */
-	private function getMarkdownBlockType(string $line): string
-	{
-		if ($this->isMarkdownHeader($line)) {
-			return 'header';
-		} elseif ($this->isMarkdownList($line)) {
-			return 'list';
-		} elseif ($this->isMarkdownBlockquote($line)) {
-			return 'blockquote';
-		} elseif ($this->isMarkdownCode($line)) {
-			return 'code';
-		} elseif ($this->isMarkdownParagraph($line)) {
-			return 'paragraph';
+	private function resolvePluginPath(): string {
+		if ( ! $this->file ) {
+			return '';
+		}
+
+		// Absolute path.
+		if ( path_is_absolute( $this->file ) ) {
+			return $this->file;
+		}
+
+		// Relative path: prepend the plugins directory.
+		return trailingslashit( WP_PLUGIN_DIR ) . ltrim( $this->file, '/' );
+	}
+
+	/**
+	 * Resolve the plugin file path relative to the plugins directory.
+	 *
+	 * Uses plugin_basename() so that symlinked plugins work correctly.
+	 *
+	 * @param string $plugin_path Absolute path to the plugin file.
+	 * @return string Relative plugin file path or empty string on failure.
+	 */
+	private function resolvePluginFile( string $plugin_path ): string {
+		$basename = plugin_basename( $plugin_path );
+		if ( $basename && $basename !== $plugin_path ) {
+			return $basename;
+		}
+
+		// Fallback for relative paths passed to the constructor.
+		$relative = str_replace( trailingslashit( WP_PLUGIN_DIR ), '', $plugin_path );
+		if ( $relative !== $plugin_path ) {
+			return $relative;
+		}
+
+		// If the constructor received a relative path, use it directly.
+		if ( ! path_is_absolute( $this->file ) ) {
+			return ltrim( $this->file, '/' );
 		}
 
 		return '';
 	}
 
 	/**
-	 * Whether line contains Markdown header.
+	 * Parse a GitHub URL into its components.
 	 *
-	 * @param string $line # Foobar
-	 * @return bool true
+	 * Accepts only https://github.com/<owner>/<repo>, optionally with a
+	 * trailing slash or .git suffix.
+	 *
+	 * @param string $url URL to parse.
+	 * @return array|null Array with url, path, org, repo keys or null on failure.
 	 */
-	private function isMarkdownHeader(string $line): bool
-	{
-		return str_starts_with($line, '#');
+	private function parseGitHubUrl( string $url ): ?array {
+		$url = trim( $url );
+
+		if ( ! preg_match( '#^https://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?$#', $url, $matches ) ) {
+			return null;
+		}
+
+		$org  = $matches[1];
+		$repo = $matches[2];
+
+		if ( ! $org || ! $repo ) {
+			return null;
+		}
+
+		return array(
+			'url'  => sprintf( 'https://github.com/%s/%s', $org, $repo ),
+			'path' => sprintf( '%s/%s', $org, $repo ),
+			'org'  => $org,
+			'repo' => $repo,
+		);
 	}
 
+	/**************************************************************************/
+
 	/**
-	 * Convert Markdown header to HTML.
+	 * Get remote plugin file contents from GitHub.
 	 *
-	 * # Foo -> <h1>Foo</h1>
-	 * ## Foo -> <h2>Foo</h2>
-	 * ### Foo -> <h3>Foo</h3>
-	 * #### Foo -> <h4>Foo</h4>
-	 * ##### Foo -> <h5>Foo</h5>
-	 * ###### Foo -> <h6>Foo</h6>
-	 *
-	 * @param string $line # Foobar
-	 * @return string[] ['<h1>Foobar</h1>']
+	 * @param string $filename File name within the repository.
+	 * @return string File contents or empty string on failure.
 	 */
-	private function convertMarkdownHeader(string $line): array
-	{
-		$html = preg_replace_callback(
-			'/(#{1,6}) (.+)/',
-			function($match) {
-				$size = strlen($match[1]);
-				return '<h' . $size . '>' . $match[2] . '</h' . $size . '>';
-			},
-			$line
+	private function getRemotePluginFileContents( string $filename ): string {
+		$url = sprintf(
+			'https://raw.githubusercontent.com/%s/%s/%s',
+			$this->gitHubPath,
+			$this->gitHubBranch,
+			$filename
 		);
 
-		return [$html];
+		$response = wp_remote_get( $url );
+		if ( is_wp_error( $response ) ) {
+			$this->log( 'Failed to fetch remote file: ' . $response->get_error_message() );
+			return '';
+		}
+
+		$status = wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $status ) {
+			$this->log( sprintf( 'Remote file returned HTTP %d.', $status ) );
+			return '';
+		}
+
+		return wp_remote_retrieve_body( $response );
 	}
 
 	/**
-	 * Whether line contains Markdown list.
+	 * Build the release zip URL from the Update URI.
 	 *
-	 * @param string $line - Foobar
-	 * @return bool true
+	 * @param string $version Version number.
+	 * @return string Zip URL.
 	 */
-	private function isMarkdownList(string $line): bool
-	{
-		return str_starts_with($line, '-');
+	private function getRemotePluginZipFile( string $version ): string {
+		return sprintf(
+			'%s/releases/download/v%s/%s.%s.zip',
+			$this->gitHubUrl,
+			$version,
+			$this->gitHubRepo,
+			$version
+		);
 	}
 
 	/**
-	 * Convert unordered lists.
+	 * Check whether the remote release zip exists.
 	 *
-	 * - Foo
-	 * - Bar
+	 * Sends a single HEAD request without following redirects.
+	 * A 200 or 302 response means the file exists.
 	 *
-	 * <ul>
-	 *   <li>Foo</li>
-	 *   <li>Bar</li>
-	 * </ul>
-	 *
-	 * @param int $index 0
-	 * @param array $lines ['- Foo', '- Bar']
-	 * @return string[] ['<ul>', '<li>Foo</li>', '<li>Bar</li>', '</ul>']
+	 * @param string $url Zip URL.
+	 * @return bool Whether the zip exists.
 	 */
-	private function convertMarkdownList(int &$index, array $lines): array
-	{
-		$html[] = '<ul>';
+	private function remoteZipExists( string $url ): bool {
+		$response = wp_remote_head(
+			$url,
+			array( 'redirection' => 0 )
+		);
 
-		do {
+		if ( is_wp_error( $response ) ) {
+			$this->log( 'HEAD request failed: ' . $response->get_error_message() );
+			return false;
+		}
 
-			$html[] = preg_replace(
-				'/- (.+)/',
-				'<li>$1</li>',
-				$this->convertInlineMarkdown(trim($lines[$index]))
+		$status = wp_remote_retrieve_response_code( $response );
+		return in_array( $status, array( 200, 302 ), true );
+	}
+
+	/**************************************************************************/
+
+	/**
+	 * Move a directory, with fallbacks for older WordPress versions.
+	 *
+	 * Uses move_dir() when available (WordPress 6.2+), then
+	 * WP_Filesystem->move(), then copy_dir() followed by deleting the source.
+	 *
+	 * @param string $from Source directory.
+	 * @param string $to   Destination directory.
+	 * @return true|WP_Error True on success, WP_Error on failure.
+	 */
+	private function moveDirectory( string $from, string $to ) {
+		if ( ! is_dir( $from ) ) {
+			return new \WP_Error(
+				'github_updater_move_failed',
+				sprintf( 'Source directory %s does not exist.', $from )
 			);
+		}
+
+		// WordPress 6.2+.
+		if ( function_exists( 'move_dir' ) ) {
+			$result = move_dir( $from, $to );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			if ( $result ) {
+				return true;
+			}
+		}
+
+		// Fallback: WP_Filesystem.
+		global $wp_filesystem;
+		if ( ! $wp_filesystem || ! is_object( $wp_filesystem ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			WP_Filesystem();
+			global $wp_filesystem;
+		}
+
+		if ( $wp_filesystem && $wp_filesystem->move( $from, $to ) ) {
+			return true;
+		}
+
+		// Fallback: copy_dir() then delete the source.
+		if ( function_exists( 'copy_dir' ) ) {
+			$result = copy_dir( $from, $to );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			if ( $result ) {
+				// Delete the source only after a successful copy.
+				if ( $wp_filesystem ) {
+					$wp_filesystem->delete( $from, true );
+					return true;
+				}
+			}
+		}
+
+		return new \WP_Error(
+			'github_updater_move_failed',
+			sprintf( 'Could not move directory %s to %s.', $from, $to )
+		);
+	}
+
+	/**************************************************************************/
+
+	/**
+	 * Get plugin icon URL if defined and the file exists.
+	 *
+	 * @return string Icon URL or empty string.
+	 */
+	private function getPluginIcon(): string {
+		if ( ! $this->pluginIcon ) {
+			return '';
+		}
+
+		return $this->getPluginFileUrl( $this->pluginIcon );
+	}
+
+	/**
+	 * Get small plugin banner URL if defined and the file exists.
+	 *
+	 * @return string Banner URL or empty string.
+	 */
+	private function getPluginBannerSmall(): string {
+		if ( ! $this->pluginBannerSmall ) {
+			return '';
+		}
+
+		return $this->getPluginFileUrl( $this->pluginBannerSmall );
+	}
+
+	/**
+	 * Get large plugin banner URL if defined and the file exists.
+	 *
+	 * @return string Banner URL or empty string.
+	 */
+	private function getPluginBannerLarge(): string {
+		if ( ! $this->pluginBannerLarge ) {
+			return '';
+		}
+
+		return $this->getPluginFileUrl( $this->pluginBannerLarge );
+	}
+
+	/**
+	 * Get the URL for a file within the plugin directory if it exists.
+	 *
+	 * @param string $file Relative file path within the plugin directory.
+	 * @return string File URL or empty string.
+	 */
+	private function getPluginFileUrl( string $file ): string {
+		$relative = sprintf( '%s/%s', $this->pluginDir, $file );
+		$absolute = trailingslashit( WP_PLUGIN_DIR ) . $relative;
+
+		if ( ! file_exists( $absolute ) ) {
+			return '';
+		}
+
+		return plugins_url( $relative );
+	}
+
+	/**
+	 * Get the changelog HTML for the details modal.
+	 *
+	 * @return string Changelog HTML or empty string.
+	 */
+	private function getChangelog(): string {
+		if ( ! $this->changelog ) {
+			return '';
+		}
+
+		$contents = $this->getRemotePluginFileContents( $this->changelog );
+		if ( ! $contents ) {
+			return '<div class="notice notice-error notice-alt"><p><strong>ERROR:</strong> '
+				. esc_html__( 'Changelog could not be retrieved from GitHub repository.', 'github-updater' )
+				. '</p></div>';
+		}
+
+		return $this->convertMarkdownToHtml( $contents );
+	}
+
+	/**************************************************************************/
+
+	/**
+	 * Extract plugin header fields from file contents.
+	 *
+	 * Parses fields the same way as WordPress get_file_data(): each field
+	 * is matched on its own line, so an empty field never takes the text
+	 * of the next line.
+	 *
+	 * @param array  $fields   Associative array of field name => type.
+	 * @param string $contents File contents.
+	 * @return array Associative array of field name => value.
+	 */
+	private function extractPluginHeaderFields( array $fields, string $contents ): array {
+		// Normalize line endings, like WordPress get_file_data().
+		$contents = str_replace( array( "\r\n", "\r" ), "\n", $contents );
+
+		$values = array();
+
+		foreach ( $fields as $field => $type ) {
+			$regex = '.+';
+			if ( 'version' === $type ) {
+				$regex = '\d+(?:\.\d+){0,3}(?:-[a-zA-Z0-9.]+)?';
+			}
+
+			// Match like WordPress get_file_data(): field at line start,
+			// value captured to end of line only.
+			if ( preg_match( '/^[ \t\/*#@]*' . preg_quote( $field, '/' ) . ':[ \t]*(' . $regex . ')[ \t]*$/mi', $contents, $matches ) ) {
+				$values[ $field ] = trim( $matches[1] );
+			} else {
+				$values[ $field ] = '';
+			}
+		}
+
+		return $values;
+	}
+
+	/**
+	 * Check whether a version string has a suffix (e.g. -beta.1).
+	 *
+	 * @param string $version Version string.
+	 * @return bool Whether the version has a suffix.
+	 */
+	private function hasVersionSuffix( string $version ): bool {
+		return (bool) preg_match( '/^\d+(?:\.\d+){0,3}-/', $version );
+	}
+
+	/**
+	 * Normalize the tested version.
+	 *
+	 * If the tested version has only two numbers (e.g. 7.2) and the site
+	 * runs a three-number version (e.g. 7.2.1), use the site version.
+	 *
+	 * @param string $tested Tested up to version from the remote header.
+	 * @return string Normalized tested version.
+	 */
+	private function normalizeTestedVersion( string $tested ): string {
+		if ( ! $tested ) {
+			return '';
+		}
+
+		global $wp_version;
+
+		// If tested has only two numbers and the site version starts with
+		// the same two numbers, use the full site version.
+		if ( preg_match( '/^\d+\.\d+$/', $tested ) && $wp_version ) {
+			if ( str_starts_with( $wp_version, $tested . '.' ) ) {
+				return $wp_version;
+			}
+		}
+
+		return $tested;
+	}
+
+	/**************************************************************************/
+
+	/**
+	 * Convert Markdown to HTML.
+	 *
+	 * All text is escaped first, then Markdown syntax is converted.
+	 * Supports headers, lists (- and *), blockquotes, code blocks,
+	 * horizontal lines, links (http and https only), bold, italic,
+	 * and inline code. Asterisks inside inline code are not converted.
+	 *
+	 * @param string $markdown Markdown text.
+	 * @return string HTML.
+	 */
+	private function convertMarkdownToHtml( string $markdown ): string {
+		// Normalize all line endings to \n.
+		$markdown = str_replace( array( "\r\n", "\r" ), "\n", $markdown );
+
+		// Escape all text first.
+		$markdown = esc_html( $markdown );
+
+		$html  = array();
+		$lines = explode( "\n", $markdown );
+		$index = 0;
+		$count = count( $lines );
+
+		while ( $index < $count ) {
+			$line = trim( $lines[ $index ] );
+
+			if ( '' === $line ) {
+				$index++;
+				continue;
+			}
+
+			switch ( $this->getMarkdownBlockType( $line ) ) {
+				case 'header':
+					$html[] = $this->convertMarkdownHeader( $line );
+					$index++;
+					break;
+
+				case 'hr':
+					$html[] = '<hr>';
+					$index++;
+					break;
+
+				case 'list':
+					$list = $this->convertMarkdownList( $index, $lines );
+					$html = array_merge( $html, $list );
+					break;
+
+				case 'blockquote':
+					$html[] = $this->convertMarkdownBlockquote( $line );
+					$index++;
+					break;
+
+				case 'code':
+					$code = $this->convertMarkdownCode( $index, $lines );
+					$html = array_merge( $html, $code );
+					break;
+
+				default:
+					$html[] = '<p>' . $this->convertInlineMarkdown( $line ) . '</p>';
+					$index++;
+					break;
+			}
+		}
+
+		return implode( "\n", $html );
+	}
+
+	/**
+	 * Get the Markdown block type for a line.
+	 *
+	 * @param string $line Line of text.
+	 * @return string Block type.
+	 */
+	private function getMarkdownBlockType( string $line ): string {
+		return match ( true ) {
+			str_starts_with( $line, '#' )        => 'header',
+			$this->isMarkdownHr( $line )          => 'hr',
+			$this->isMarkdownList( $line )        => 'list',
+			str_starts_with( $line, '&gt;' )      => 'blockquote',
+			str_starts_with( $line, '```' )       => 'code',
+			default                                => 'paragraph',
+		};
+	}
+
+	/**
+	 * Whether a line is a Markdown horizontal rule.
+	 *
+	 * @param string $line Line of text.
+	 * @return bool
+	 */
+	private function isMarkdownHr( string $line ): bool {
+		return (bool) preg_match( '/^([-*_]\s*){3,}$/', $line );
+	}
+
+	/**
+	 * Whether a line is a Markdown list item.
+	 *
+	 * @param string $line Line of text.
+	 * @return bool
+	 */
+	private function isMarkdownList( string $line ): bool {
+		return (bool) preg_match( '/^[-*]\s+/', $line );
+	}
+
+	/**
+	 * Convert a Markdown header to HTML.
+	 *
+	 * @param string $line Line of text.
+	 * @return string HTML.
+	 */
+	private function convertMarkdownHeader( string $line ): string {
+		if ( preg_match( '/^(#{1,6})\s+(.+)$/', $line, $matches ) ) {
+			$size = strlen( $matches[1] );
+			return sprintf(
+				'<h%d>%s</h%d>',
+				$size,
+				$this->convertInlineMarkdown( $matches[2] ),
+				$size
+			);
+		}
+
+		return '<p>' . $this->convertInlineMarkdown( $line ) . '</p>';
+	}
+
+	/**
+	 * Convert a Markdown list to HTML.
+	 *
+	 * @param int   $index Current line index (modified by reference).
+	 * @param array $lines All lines.
+	 * @return array HTML lines.
+	 */
+	private function convertMarkdownList( int &$index, array $lines ): array {
+		$html  = array( '<ul>' );
+		$count = count( $lines );
+
+		while ( $index < $count ) {
+			$line = trim( $lines[ $index ] );
+			if ( ! $this->isMarkdownList( $line ) ) {
+				break;
+			}
+
+			$content = preg_replace( '/^[-*]\s+/', '', $line );
+			$html[]  = '<li>' . $this->convertInlineMarkdown( $content ) . '</li>';
 			$index++;
+		}
 
-		} while (isset($lines[$index])
-				 && $this->isMarkdownList(trim($lines[$index])));
-
-		$index--;
 		$html[] = '</ul>';
-
 		return $html;
 	}
 
 	/**
-	 * Whether line contains Markdown blockquote.
+	 * Convert a Markdown blockquote to HTML.
 	 *
-	 * @param string $line > Foobar
-	 * @return bool true
+	 * @param string $line Line of text.
+	 * @return string HTML.
 	 */
-	private function isMarkdownBlockquote(string $line): bool
-	{
-		return str_starts_with($line, '>');
+	private function convertMarkdownBlockquote( string $line ): string {
+		$content = preg_replace( '/^&gt;\s?/', '', $line );
+		return '<blockquote>' . $this->convertInlineMarkdown( $content ) . '</blockquote>';
 	}
 
 	/**
-	 * Convert Markdown blockquote.
+	 * Convert a Markdown code block to HTML.
 	 *
-	 * > Foobar
-	 *
-	 * <blockquote>Foobar</blockquote>
-	 *
-	 * @param string $line > Foobar
-	 * @return string[] ['<blockquote>Foobar</blockquote>']
+	 * @param int   $index Current line index (modified by reference).
+	 * @param array $lines All lines.
+	 * @return array HTML lines.
 	 */
-	private function convertMarkdownBlockquote(string $line): array
-	{
-		$html = preg_replace(
-			'/> (.+)/',
-			'<blockquote>$1</blockquote>',
-			$this->convertInlineMarkdown($line)
-		);
+	private function convertMarkdownCode( int &$index, array $lines ): array {
+		$html  = array();
+		$count = count( $lines );
 
-		return [$html];
-	}
-
-	/**
-	 * Whether line contains Markdown code block.
-	 *
-	 * @param string $line ```
-	 * @return bool true
-	 */
-	private function isMarkdownCode(string $line): bool
-	{
-		return str_starts_with($line, '```');
-	}
-
-	/**
-	 * Convert Markdown code block.
-	 *
-	 * ```
-	 * <?php
-	 * function foo() {
-	 *   echo 'bar';
-	 * }
-	 * ```
-	 *
-	 * <pre>
-	 * function foo() {
-	 *   echo 'bar';
-	 * }
-	 * </pre>
-	 *
-	 * @param int $index 0
-	 * @param array $lines ['```', 'Foobar', '```']
-	 * @return array ['<pre>', 'Foobar', '</pre>']
-	 */
-	private function convertMarkdownCode(int &$index, array $lines): array
-	{
-		$html[] = preg_replace_callback(
-			'/```(.*)/',
-			function($match) {
-				$lang = trim($match[1]);
-				return $lang === ''
-					? '<pre>'
-					: '<pre class="lang-' . $lang . '">';
-			},
-			trim($lines[$index])
-		);
-
+		// Opening fence.
+		$first = trim( $lines[ $index ] );
+		$lang  = trim( substr( $first, 3 ) );
+		$html[] = $lang ? sprintf( '<pre class="lang-%s">', esc_attr( $lang ) ) : '<pre>';
 		$index++;
 
-		while (isset($lines[$index]) && !$this->isMarkdownCode($lines[$index])) {
-			$html[] = $lines[$index];
+		// Code contents.
+		while ( $index < $count && ! str_starts_with( trim( $lines[ $index ] ), '```' ) ) {
+			$html[] = $lines[ $index ];
+			$index++;
+		}
+
+		// Skip closing fence.
+		if ( $index < $count ) {
 			$index++;
 		}
 
 		$html[] = '</pre>';
-
 		return $html;
 	}
 
 	/**
-	 * Whether line contains Markdown paragraph.
+	 * Convert inline Markdown to HTML.
 	 *
-	 * @param string $line Foobar
-	 * @return bool true
-	 */
-	private function isMarkdownParagraph(string $line): bool
-	{
-		return $line !== '';
-	}
-
-	/**
-	 * Convert Markdown paragraph.
+	 * Handles inline code, bold, italic, and links. Asterisks inside
+	 * inline code are not converted. Links are limited to http and https.
 	 *
-	 * @param string $line Foobar
-	 * @return string[] ['<p>Foobar</p>']
+	 * @param string $line Line of text (already escaped).
+	 * @return string HTML.
 	 */
-	private function convertMarkdownParagraph(string $line): array
-	{
-		return ['<p>' . $this->convertInlineMarkdown($line) . '</p>'];
-	}
-
-	/**
-	 * Convert inline Markdown.
-	 *
-	 * @param string $line Convert `code`, **bold**, and *italic* text.
-	 * @return string Convert <code>code</code>, <strong>bold</strong>, and <em>italic</em> text.
-	 */
-	private function convertInlineMarkdown(string $line): string
-	{
-		/**
-		 * Convert code text.
-		 *
-		 * `Foo` -> <code>Foo</code>
-		 */
-		$line = preg_replace(
-			'/`(.+)`/U',
-			'<code>$1</code>',
+	private function convertInlineMarkdown( string $line ): string {
+		// Extract inline code spans first and protect them from further
+		// conversion by replacing them with placeholders.
+		$code_spans = array();
+		$line = preg_replace_callback(
+			'/`([^`]+)`/',
+			function ( $matches ) use ( &$code_spans ) {
+				$code_spans[] = '<code>' . $matches[1] . '</code>';
+				return "\x00" . ( count( $code_spans ) - 1 ) . "\x00";
+			},
 			$line
 		);
 
-		/**
-		 * Convert bold text.
-		 *
-		 * **Foo** -> <strong>Foo</strong>
-		 */
-		$line = preg_replace(
-			'/\*\*(.+)\*\*/U',
-			'<strong>$1</strong>',
+		// Convert links: [text](https://example.com).
+		// Only http and https URLs are allowed.
+		$line = preg_replace_callback(
+			'/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/',
+			function ( $matches ) {
+				return sprintf(
+					'<a href="%s">%s</a>',
+					esc_url( $matches[2] ),
+					$matches[1]
+				);
+			},
 			$line
 		);
 
-		/**
-		 * Convert italic text.
-		 *
-		 * *Foo* -> <em>Foo</em>
-		 */
-		$line = preg_replace(
-			'/\*(.+)\*/U',
-			'<em>$1</em>',
+		// Convert bold: **text**.
+		$line = preg_replace( '/\*\*([^*]+)\*\*/', '<strong>$1</strong>', $line );
+
+		// Convert italic: *text*.
+		$line = preg_replace( '/\*([^*]+)\*/', '<em>$1</em>', $line );
+
+		// Restore inline code spans.
+		$line = preg_replace_callback(
+			'/\x00(\d+)\x00/',
+			function ( $matches ) use ( $code_spans ) {
+				return $code_spans[ (int) $matches[1] ];
+			},
 			$line
 		);
 
 		return $line;
 	}
 
-	/*------------------------------------------------------------------------*/
+	/**************************************************************************/
 
 	/**
-	 * Log message with optional value.
+	 * Log a message when the debugger is enabled.
 	 *
-	 * @param string $message Plugins data
+	 * @param string $message Message to log.
 	 * @return void
 	 */
-	private function log( string $message ): void
-	{
-		if (!$this->enableDebugger || !WP_DEBUG || !WP_DEBUG_LOG) return;
-
-		error_log('[GitHubUpdater] ' . $message);
-	}
-
-	/**
-	 * Log when method starts running.
-	 *
-	 * @param string $method _checkPluginUpdates
-	 * @param string $hook update_plugins_github.com
-	 * @return void
-	 */
-	private function logStart(string $method, string $hook = ''): void
-	{
-		$message = $method . '() ';
-
-		if ($hook) $message = $hook . ' → ' . $message;
-
-		$this->log($message);
-		$this->log(str_repeat('-', 50));
-	}
-
-	/**
-	 * Log label and value through print_r().
-	 *
-	 * @param string $label $pluginData
-	 * @param mixed $value ['version' => '1.0.0', ...]
-	 * @return void
-	 */
-	private function logValue(string $label, $value): void
-	{
-		if (!is_string($value)) {
-			$value = var_export($value, true);
+	private function log( string $message ): void {
+		if ( ! $this->enableDebugger || ! defined( 'WP_DEBUG' ) || ! WP_DEBUG || ! defined( 'WP_DEBUG_LOG' ) || ! WP_DEBUG_LOG ) {
+			return;
 		}
 
-		$this->log($label . ': ' . $value);
+		error_log( '[GitHubUpdater] ' . $message );
 	}
 
 	/**
-	 * Log when method finishes running.
+	 * Log when a method starts running.
 	 *
-	 * @param string $method _checkPluginUpdates
+	 * @param string $method Method name.
+	 * @param string $hook   Hook name.
 	 * @return void
 	 */
-	private function logFinish(string $method): void
-	{
-		$this->log('/ ' . $method . '()');
-		$this->log('');
+	private function logStart( string $method, string $hook = '' ): void {
+		$message = $method . '() ';
+		if ( $hook ) {
+			$message = $hook . ' → ' . $message;
+		}
+
+		$this->log( $message );
+		$this->log( str_repeat( '-', 50 ) );
+	}
+
+	/**
+	 * Log a label and value.
+	 *
+	 * @param string $label Label.
+	 * @param mixed  $value Value to log.
+	 * @return void
+	 */
+	private function logValue( string $label, $value ): void {
+		if ( ! is_string( $value ) ) {
+			$value = var_export( $value, true );
+		}
+
+		$this->log( $label . ': ' . $value );
+	}
+
+	/**
+	 * Log when a method finishes running.
+	 *
+	 * @param string $method Method name.
+	 * @return void
+	 */
+	private function logFinish( string $method ): void {
+		$this->log( '/ ' . $method . '()' );
+		$this->log( '' );
 	}
 }
